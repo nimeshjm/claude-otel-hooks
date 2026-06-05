@@ -18,9 +18,9 @@ Supports two backends:
 
 ### Quick Start — Honeycomb
 
-1. **Clone or copy this repo** to `~/.claude`:
+1. **Clone or copy this repo**:
    ```bash
-   git clone https://github.com/nimeshjm/claude-otel-hooks.git ~/.claude
+   git clone https://github.com/nimeshjm/claude-otel-hooks.git
    ```
 
 2. **Set your Honeycomb ingest key** in `~/.claude/settings.json`:
@@ -45,9 +45,9 @@ Supports two backends:
 
 ### Quick Start — SigNoz
 
-1. **Clone or copy this repo** to `~/.claude`:
+1. **Clone or copy this repo**:
    ```bash
-   git clone https://github.com/nimeshjm/claude-otel-hooks.git ~/.claude
+   git clone https://github.com/nimeshjm/claude-otel-hooks.git 
    ```
 
 2. **Run the installer** with your SigNoz URL and API key:
