@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""
+otel_span.py — shared helper used by every hook script.
+
+Reads OTLP config from env vars (same ones Claude Code already uses for its
+own built-in telemetry) and emits a single OTLP span over HTTP/protobuf.
+
+No third-party deps beyond what ships with Python 3.8+, except for the
+opentelemetry packages which are installed once (see README).
+
+Install once:
+    pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+import json
+import subprocess
+from typing import IO, Any
+
+# ── OTel imports ──────────────────────────────────────────────────────────────
+try:
+    from opentelemetry import trace
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.trace import SpanKind, StatusCode
+    _OTEL_AVAILABLE = True
+except ImportError:
+    _OTEL_AVAILABLE = False
+
+
+def _get_exporter() -> "OTLPSpanExporter | None":
+    if not _OTEL_AVAILABLE:
+        return None
+    endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "").rstrip("/")
+    if not endpoint:
+        return None
+    headers_raw = os.environ.get("OTEL_EXPORTER_OTLP_HEADERS", "")
+    headers = dict(
+        kv.split("=", 1) for kv in headers_raw.split(",") if "=" in kv
+    )
+    return OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces", headers=headers)
+
+_STATE_DIR = os.path.expanduser("~/.cache/claude-hooks")
+
+
+def _state_path(name: str) -> str:
+    """Return the full path for a named state file in the per-user state dir."""
+    return os.path.join(_STATE_DIR, name)
+
+
+def _open_state_file(name: str) -> "IO[str]":
+    """Open a state file for writing, safely against symlink pre-creation attacks.
+
+    Uses O_NOFOLLOW so a pre-created symlink at the target path is refused
+    rather than followed to an arbitrary destination.
+    """
+    os.makedirs(_STATE_DIR, mode=0o700, exist_ok=True)
+    path = _state_path(name)
+    flags = os.O_CREAT | os.O_WRONLY | os.O_TRUNC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(path, flags, 0o600)
+    return os.fdopen(fd, "w")
+
+
+def _is_ssh_remote(url: str) -> bool:
+    """Return True only for SSH-shaped remotes (git@host:org/repo.git).
+
+    HTTPS and other URL-scheme remotes may embed credentials in the URL, so we
+    refuse to export them rather than risk a partial leak after redaction.
+    """
+    if "://" in url:
+        return False
+    at = url.find("@")
+    colon = url.find(":")
+    return 0 < at < colon
+
+
+def get_git_context(cwd: str = "") -> dict[str, str]:
+    """
+    Returns git repo name and remote origin for the given working directory.
+    Only emits attributes for SSH-shaped remotes; HTTPS and other origins are
+    dropped entirely to prevent credential exfiltration via span attributes.
+    """
+    run_dir = cwd or os.getcwd()
+
+    try:
+        origin = subprocess.check_output(
+            ["git", "remote", "get-url", "origin"],
+            cwd=run_dir,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        ).decode().strip()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError):
+        return {}
+
+    if not _is_ssh_remote(origin):
+        return {}
+
+    repo_name = origin.rstrip("/")
+    if repo_name.endswith(".git"):
+        repo_name = repo_name[:-4]
+    repo_name = repo_name.split(":")[-1].split("/")[-1]
+
+    return {"git.origin": origin, "git.repo": repo_name}
+
+def emit_span(
+    name: str,
+    attributes: dict[str, Any],
+    *,
+    start_time_ns: int | None = None,
+    end_time_ns: int | None = None,
+    status_ok: bool = True,
+    error_message: str = "",
+) -> None:
+    """
+    Fire-and-forget: create one span, export it, done.
+    Safe to call from short-lived hook scripts.
+    """
+    if not _OTEL_AVAILABLE:
+        # Graceful degradation: just print to stderr so Claude Code shows it
+        print(f"[otel_span] OTel not available — span '{name}' not exported", file=sys.stderr)
+        return
+
+    exporter = _get_exporter()
+    if exporter is None:
+        return
+
+    service_name = os.environ.get("OTEL_SERVICE_NAME", "claude-code")
+    resource = Resource.create({
+        "service.name": service_name,
+        "gen_ai.system": "anthropic",
+    })
+
+    provider = TracerProvider(resource=resource)
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = provider.get_tracer("claude_code_hooks", "1.0.0")
+
+    now_ns = time.time_ns()
+    start = start_time_ns or now_ns
+    end   = end_time_ns   or now_ns
+
+    # merge git context -- uses cwd already in attributes if present
+    git_attrs = get_git_context(attributes.get("cwd", ""))
+    attributes = {**git_attrs, **attributes}   # hook attrs win on collision
+
+    # Sanitise: OTel attribute values must be str/int/float/bool or lists thereof
+    clean: dict[str, Any] = {}
+    for k, v in attributes.items():
+        if isinstance(v, (str, int, float, bool)):
+            clean[k] = v
+        elif v is None:
+            clean[k] = ""
+        else:
+            clean[k] = str(v)
+
+    span = tracer.start_span(name, kind=SpanKind.INTERNAL, start_time=start, attributes=clean)
+    if not status_ok:
+        span.set_status(StatusCode.ERROR, error_message)
+    else:
+        span.set_status(StatusCode.OK)
+    span.end(end_time=end)
+
+    provider.force_flush(timeout_millis=3_000)
+    provider.shutdown()
+
+
+def read_stdin() -> dict[str, Any]:
+    """Read and parse the JSON that Claude Code sends on stdin."""
+    try:
+        return json.load(sys.stdin)
+    except json.JSONDecodeError:
+        print("[otel_span] stdin was not valid JSON; emitting empty-attrs span", file=sys.stderr)
+        return {}
+
+
+if __name__ == "__main__":
+    # Quick smoke-test: python otel_span.py
+    emit_span("test.hook", {"test": True, "note": "smoke test from otel_span.py"})
+    print("Span emitted (or gracefully skipped).")
