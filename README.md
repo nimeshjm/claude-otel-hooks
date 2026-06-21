@@ -163,6 +163,28 @@ SessionEnd → hook_session_end.py → emit_span("claude_code.session.end")
 - **Turn cache**: `~/.cache/claude-hooks/claude_turn_*.id` — temporary turn ID tracking during active sessions
 - **Hook logs** (debug): `~/.cache/claude-hooks/hook_stop.log` — diagnostic output for troubleshooting
 
+## OpenTelemetry GenAI Semantic Conventions
+
+This project implements the [OpenTelemetry GenAI Semantic Conventions](https://opentelemetry.io/docs/specs/semconv/gen-ai/) (as supported by [Honeycomb's Agent Use Cases](https://docs.honeycomb.io/send-data/use-cases/agents/)).
+
+| OTel Attribute | Implementation Status | Hook Location / Notes |
+| :--- | :--- | :--- |
+| `gen_ai.conversation.id` | ✅ Implemented | `otel_span.py` (mirrors `session.id`) |
+| `gen_ai.agent.name` | ✅ Implemented | `otel_span.py` (defaults to "Claude Code") |
+| `gen_ai.operation.name` | ✅ Implemented | Various hooks (`chat`, `tool_call`, etc.) |
+| `gen_ai.usage.input_tokens` | ✅ Implemented | `hook_stop.py` |
+| `gen_ai.usage.output_tokens` | ✅ Implemented | `hook_stop.py` |
+| `gen_ai.request.model` | ✅ Implemented | `hook_stop.py` |
+| `gen_ai.response.finish_reasons` | ✅ Implemented | `hook_stop.py` (array of strings) |
+| `gen_ai.tool.name` | ✅ Implemented | All tool hooks |
+| `gen_ai.tool.call.arguments` | ✅ Implemented | `hook_post_tool_use.py`, `hook_post_tool_use_failure.py` |
+| `gen_ai.tool.call.result` | ✅ Implemented | `hook_post_tool_use.py` |
+| `gen_ai.input.messages` | ✅ Implemented | `hook_stop.py` (requires `OTEL_LOG_MESSAGES=1`) |
+| `gen_ai.output.messages` | ✅ Implemented | `hook_stop.py` (requires `OTEL_LOG_MESSAGES=1`) |
+| `gen_ai.response.model` | ❌ Not Implemented | Not captured dynamically in responses |
+| `gen_ai.tool.call.id` | ❌ Not Implemented | Claude Code tool use IDs are not yet tracked as OTel call IDs |
+| `gen_ai.evaluation.result` | ❌ Not Implemented | No evaluation logic natively supported |
+
 ## Hooks Reference
 
 ### Core Hooks
