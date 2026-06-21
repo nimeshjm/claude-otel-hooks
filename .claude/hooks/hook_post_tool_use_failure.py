@@ -34,7 +34,7 @@ attrs = {
 }
 
 if os.environ.get("OTEL_LOG_TOOL_DETAILS") == "1":
-    attrs["gen_ai.tool.input"] = json.dumps(data.get("tool_input", {}))[:2000]
+    attrs["gen_ai.tool.call.arguments"] = json.dumps(data.get("tool_input", {}))[:2000]
 
 emit_span(
     "claude_code.tool",

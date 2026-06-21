@@ -309,7 +309,7 @@ PANELS: list[dict[str, Any]] = [
                 {"op": "SUM", "field": "edit.lines_added"},
                 {"op": "SUM", "field": "edit.lines_removed"},
             ],
-            "breakdowns": ["session.id"],
+            "breakdowns": ["gen_ai.conversation.id"],
             "orders": [{"op": "SUM", "field": "edit.lines_added", "order": "descending"}],
             "limit": 50,
             "time_range": 86400,
@@ -324,7 +324,7 @@ PANELS: list[dict[str, Any]] = [
         "query": {
             "span_name": "claude_code.user_prompt",
             "aggregations": [{"op": "COUNT"}],
-            "breakdowns": ["session.id"],
+            "breakdowns": ["gen_ai.conversation.id"],
             "orders": [{"op": "COUNT", "order": "descending"}],
             "limit": 50,
             "time_range": 86400,
@@ -352,7 +352,7 @@ PANELS: list[dict[str, Any]] = [
             ],
             # B = cache_read, A = input → B/(A+B) = vol-weighted cache ratio per session
             "formulas": [{"expression": "B/(A+B)", "legend": "vol-weighted cache ratio"}],
-            "breakdowns": ["session.id"],
+            "breakdowns": ["gen_ai.conversation.id"],
             "orders": [{"op": "SUM", "field": "gen_ai.usage.input_tokens", "order": "descending"}],
             "limit": 50,
             "time_range": 86400,
@@ -382,7 +382,7 @@ PANELS: list[dict[str, Any]] = [
         "query": {
             "span_name": "claude_code.turn.stop",
             "aggregations": [{"op": "COUNT"}],
-            "breakdowns": ["agent.stop_reason"],
+            "breakdowns": ["gen_ai.response.finish_reasons"],
             "orders": [{"op": "COUNT", "order": "descending"}],
             "limit": 10,
             "time_range": 86400,

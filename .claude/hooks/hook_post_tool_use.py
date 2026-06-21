@@ -44,10 +44,10 @@ elif tool_name == "Write":
     attrs["write.lines"] = len(content.splitlines())
 
 if os.environ.get("OTEL_LOG_TOOL_DETAILS") == "1":
-    attrs["gen_ai.tool.input"] = json.dumps(tool_input_data)[:2000]
+    attrs["gen_ai.tool.call.arguments"] = json.dumps(tool_input_data)[:2000]
 
 if os.environ.get("OTEL_LOG_TOOL_CONTENT") == "1":
     response = data.get("tool_response", "")
-    attrs["gen_ai.tool.output"] = str(response)[:2000]
+    attrs["gen_ai.tool.call.result"] = str(response)[:2000]
 
 emit_span("claude_code.tool", attrs, start_time_ns=start_ns, end_time_ns=now, session_id=session_id, turn_id=turn_id)

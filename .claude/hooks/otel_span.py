@@ -283,10 +283,17 @@ def emit_spans(
         for k, v in attributes.items():
             if isinstance(v, (str, int, float, bool)):
                 clean[k] = v
+            elif isinstance(v, (list, tuple)) and all(isinstance(x, (str, int, float, bool)) for x in v):
+                clean[k] = list(v)
             elif v is None:
                 clean[k] = ""
             else:
                 clean[k] = str(v)
+
+        if "session.id" in clean:
+            clean["gen_ai.conversation.id"] = clean["session.id"]
+        if "gen_ai.operation.name" in clean:
+            clean["gen_ai.agent.name"] = "Claude Code"
 
         start = spec.get("start_time_ns") or now_ns
         end = spec.get("end_time_ns") or now_ns

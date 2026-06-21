@@ -95,10 +95,10 @@ named *Claude Code Sessions* already exists.
 | SessionStart | `claude_code.session.start` | session.id, session.trigger |
 | SessionEnd | `claude_code.session.end` | session.id, session.end_reason |
 | UserPromptSubmit | `claude_code.user_prompt` | turn.id, prompt.char_length, prompt.word_count, command.name* |
-| PostToolUse | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=true, tool.duration_ms, edit.lines_added/removed* |
-| PostToolUseFailure | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=false, error.message, error.type |
-| Stop | `claude_code.turn.stop` | turn.id, gen_ai.request.model, stop_reason, all 4 token counts (summed across all API responses), cache_hit_ratio, turn.llm_calls; spans entire turn duration (UserPromptSubmit → Stop) and serves as the trace root |
-| Stop | `claude_code.llm_call` | gen_ai.request.model, gen_ai.response.id, agent.stop_reason, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, gen_ai.usage.cache_creation_tokens, gen_ai.usage.cache_read_tokens; child of turn.stop, emitted once per deduped API response |
+| PostToolUse | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=true, tool.duration_ms, gen_ai.tool.call.arguments, gen_ai.tool.call.result, edit.lines_added/removed* |
+| PostToolUseFailure | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=false, gen_ai.tool.call.arguments, error.message, error.type |
+| Stop | `claude_code.turn.stop` | turn.id, gen_ai.request.model, gen_ai.response.finish_reasons, all 4 token counts (summed across all API responses), cache_hit_ratio, turn.llm_calls; spans entire turn duration (UserPromptSubmit → Stop) and serves as the trace root |
+| Stop | `claude_code.llm_call` | gen_ai.request.model, gen_ai.response.id, gen_ai.response.finish_reasons, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, gen_ai.usage.cache_creation_tokens, gen_ai.usage.cache_read_tokens; child of turn.stop, emitted once per deduped API response |
 | StopFailure | `claude_code.turn.stop_failure` | error.type |
 | SubagentStart | `claude_code.subagent.start` | agent.id, agent.type |
 | SubagentStop | `claude_code.subagent` | agent.id, agent.type, agent.duration_ms |
@@ -112,7 +112,7 @@ named *Claude Code Sessions* already exists.
 \* `edit.lines_added` / `edit.lines_removed` — only present on Edit tool spans  
 \* `write.lines` — only present on Write tool spans
 
-Every span also receives `session.id`, `cwd`, `git.repo`, and `git.origin` from the shared emitter.
+Every span also receives `session.id`, `gen_ai.conversation.id` (which mirrors `session.id`), `cwd`, `git.repo`, and `git.origin` from the shared emitter.
 
 > **Note on `git.*` attributes**: only SSH-shaped remotes (`git@host:org/repo.git`) populate
 > `git.origin` and `git.repo`. Repos using HTTPS remotes will show empty `git.*` attributes
@@ -307,7 +307,7 @@ Paste any of these into the Honeycomb query builder: **New Query → `{ }` JSON 
 
 | Panel | Query | Display |
 |-------|-------|---------|
-| Stop Reason Distribution | `COUNT` of `claude_code.turn.stop`, breakdown by `agent.stop_reason` | Table |
+| Stop Reason Distribution | `COUNT` of `claude_code.turn.stop`, breakdown by `gen_ai.response.finish_reasons` | Table |
 | Subagent Activity | `COUNT` + `AVG(agent.duration_ms)` of `claude_code.subagent`, breakdown by `agent.type` | Table |
 | Context Compaction | `COUNT` + `SUM(context.tokens_saved)` of `claude_code.context.compact` | Table |
 
