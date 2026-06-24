@@ -95,13 +95,13 @@ named *Claude Code Sessions* already exists.
 | SessionStart | `claude_code.session.start` | session.id, session.trigger |
 | SessionEnd | `claude_code.session.end` | session.id, session.end_reason |
 | UserPromptSubmit | `claude_code.user_prompt` | turn.id, prompt.char_length, prompt.word_count, command.name* |
-| PostToolUse | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=true, tool.duration_ms, gen_ai.tool.call.arguments, gen_ai.tool.call.result, edit.lines_added/removed* |
-| PostToolUseFailure | `claude_code.tool` | turn.id, gen_ai.tool.name, gen_ai.tool.success=false, gen_ai.tool.call.arguments, error.message, error.type |
-| Stop | `claude_code.turn.stop` | turn.id, gen_ai.request.model, gen_ai.response.finish_reasons, all 4 token counts (summed across all API responses), cache_hit_ratio, turn.llm_calls; spans entire turn duration (UserPromptSubmit → Stop) and serves as the trace root |
-| Stop | `claude_code.llm_call` | gen_ai.request.model, gen_ai.response.id, gen_ai.response.finish_reasons, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, gen_ai.usage.cache_creation_tokens, gen_ai.usage.cache_read_tokens; child of turn.stop, emitted once per deduped API response |
+| PostToolUse | `claude_code.tool` | turn.id, gen_ai.operation.name=execute_tool, gen_ai.tool.name, gen_ai.tool.call.id, gen_ai.tool.success=true, tool.duration_ms, gen_ai.tool.call.arguments, gen_ai.tool.call.result, edit.lines_added/removed* |
+| PostToolUseFailure | `claude_code.tool` | turn.id, gen_ai.operation.name=execute_tool, gen_ai.tool.name, gen_ai.tool.call.id, gen_ai.tool.success=false, gen_ai.tool.call.arguments, error.message, error.type |
+| Stop | `claude_code.turn.stop` | turn.id, gen_ai.operation.name=chat, gen_ai.request.model, gen_ai.response.model, gen_ai.response.finish_reasons, all 4 token counts (summed across all API responses), cache_hit_ratio, turn.llm_calls; spans entire turn duration (UserPromptSubmit → Stop) and serves as the trace root |
+| Stop | `claude_code.llm_call` | gen_ai.operation.name=chat, gen_ai.request.model, gen_ai.response.model, gen_ai.response.id, gen_ai.response.finish_reasons, gen_ai.usage.input_tokens, gen_ai.usage.output_tokens, gen_ai.usage.cache_creation_tokens, gen_ai.usage.cache_read_tokens; child of turn.stop, emitted once per deduped API response |
 | StopFailure | `claude_code.turn.stop_failure` | error.type |
-| SubagentStart | `claude_code.subagent.start` | agent.id, agent.type |
-| SubagentStop | `claude_code.subagent` | agent.id, agent.type, agent.duration_ms |
+| SubagentStart | `claude_code.subagent.start` | gen_ai.operation.name=invoke_agent, gen_ai.agent.name (=agent.type), gen_ai.agent.id, agent.id, agent.type |
+| SubagentStop | `claude_code.subagent` | gen_ai.operation.name=invoke_agent, gen_ai.agent.name (=agent.type), gen_ai.agent.id, agent.id, agent.type, agent.duration_ms |
 | PreCompact | `claude_code.context.pre_compact` | compaction.trigger, context.tokens_before |
 | PostCompact | `claude_code.context.compact` | compaction.trigger, tokens_before/after/saved, compaction.duration_ms |
 | PermissionRequest | `claude_code.permission.request` | gen_ai.tool.name, tool_use_id, permission.mode |
@@ -112,7 +112,7 @@ named *Claude Code Sessions* already exists.
 \* `edit.lines_added` / `edit.lines_removed` — only present on Edit tool spans  
 \* `write.lines` — only present on Write tool spans
 
-Every span also receives `session.id`, `gen_ai.conversation.id` (which mirrors `session.id`), `cwd`, `git.repo`, and `git.origin` from the shared emitter.
+Every span also receives `session.id`, `gen_ai.conversation.id` (which mirrors `session.id`), `cwd`, `git.repo`, and `git.origin` from the shared emitter. Any span carrying a `gen_ai.operation.name` additionally gets `gen_ai.provider.name=anthropic` and a `gen_ai.agent.name` (defaulting to `"Claude Code"`, but subagent spans keep their own agent name). The resource sets both `gen_ai.provider.name` (current semconv) and `gen_ai.system` (deprecated, kept for back-compat) to `anthropic`.
 
 > **Note on `git.*` attributes**: only SSH-shaped remotes (`git@host:org/repo.git`) populate
 > `git.origin` and `git.repo`. Repos using HTTPS remotes will show empty `git.*` attributes
@@ -401,6 +401,18 @@ Use absolute paths in the command fields instead of `${CLAUDE_PROJECT_DIR}`.
 - **Model fallback**: `gen_ai.request.model` is read from the Stop event payload first, then
   `ANTHROPIC_MODEL` env. If neither is set (older Claude Code builds), the attribute is empty
   and cost queries will not work.
+- **Honeycomb Agent Timeline — partial coverage**: spans are shaped to the OTel GenAI semantic
+  conventions so they render in Honeycomb's [Agent Timeline](https://docs.honeycomb.io/investigate/observe/agent-timeline):
+  sessions group by `gen_ai.conversation.id`; LLM spans use `gen_ai.operation.name=chat`;
+  tool spans use `execute_tool` with `gen_ai.tool.call.id`; subagents use `invoke_agent` with
+  `gen_ai.agent.name`. Two timeline sections cannot be populated from hooks and will appear empty:
+    - **Request parameters** (`temperature`, `gen_ai.request.max_tokens`, `top_p`): the Stop hook
+      only sees the transcript, which records responses, not the request parameters Claude Code sent.
+    - **Time to first token (TTFT)**: hooks fire post-hoc per turn with no streaming visibility, so
+      first-token latency cannot be measured.
+
+  `gen_ai.input.messages` / `gen_ai.output.messages` populate the timeline's Messages section, but
+  only on `llm_call` spans and only when `OTEL_LOG_MESSAGES=1` (see Optional content capture above).
 
 ## Files
 

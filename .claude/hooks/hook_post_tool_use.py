@@ -26,8 +26,9 @@ attrs = {
     "session.id":            session_id,
     "cwd":                   data.get("cwd", ""),
     "turn.id":               turn_id,
-    "gen_ai.operation.name": "tool_call",
+    "gen_ai.operation.name": "execute_tool",
     **tool_attrs(tool_name),
+    "gen_ai.tool.call.id":   tool_use_id,
     "gen_ai.tool.success":   True,
     "tool_use_id":           tool_use_id,
 }

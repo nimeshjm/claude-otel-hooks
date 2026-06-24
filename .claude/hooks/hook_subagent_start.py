@@ -19,14 +19,19 @@ turn_id    = read_state(f"claude_turn_{session_id}.id")  # Join the current turn
 # Persist start time for SubagentStop duration
 write_state(f"claude_subagent_{session_id}_{agent_id}.start", str(now))
 
+agent_type = data.get("agent_type", "general-purpose")
+
 emit_span(
     "claude_code.subagent.start",
     {
         "session.id":            session_id,
         "cwd":                   data.get("cwd", ""),
         "turn.id":               turn_id,
+        "gen_ai.operation.name": "invoke_agent",
+        "gen_ai.agent.name":     agent_type,
+        "gen_ai.agent.id":       agent_id,
         "agent.id":              agent_id,
-        "agent.type":            data.get("agent_type", "general-purpose"),
+        "agent.type":            agent_type,
     },
     start_time_ns=now,
     end_time_ns=now,

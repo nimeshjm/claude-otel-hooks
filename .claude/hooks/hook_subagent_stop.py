@@ -18,6 +18,7 @@ turn_id    = read_state(f"claude_turn_{session_id}.id")  # Join the current turn
 
 start_ns    = pop_state_int(f"claude_subagent_{session_id}_{agent_id}.start", now)
 duration_ms = (now - start_ns) // 1_000_000
+agent_type  = data.get("agent_type", "general-purpose")
 
 emit_span(
     "claude_code.subagent",
@@ -25,8 +26,11 @@ emit_span(
         "session.id":              session_id,
         "cwd":                     data.get("cwd", ""),
         "turn.id":                 turn_id,
+        "gen_ai.operation.name":   "invoke_agent",
+        "gen_ai.agent.name":       agent_type,
+        "gen_ai.agent.id":         agent_id,
         "agent.id":                agent_id,
-        "agent.type":              data.get("agent_type", "general-purpose"),
+        "agent.type":              agent_type,
         "agent.duration_ms":       duration_ms,
     },
     start_time_ns=start_ns,

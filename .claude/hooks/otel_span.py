@@ -247,7 +247,8 @@ def emit_spans(
     service_name = os.environ.get("OTEL_SERVICE_NAME", "claude-code")
     resource = Resource.create({
         "service.name": service_name,
-        "gen_ai.system": "anthropic",
+        "gen_ai.system": "anthropic",        # deprecated; kept for back-compat
+        "gen_ai.provider.name": "anthropic",  # current semconv name
     })
 
     parent_ctx = None
@@ -293,7 +294,11 @@ def emit_spans(
         if "session.id" in clean:
             clean["gen_ai.conversation.id"] = clean["session.id"]
         if "gen_ai.operation.name" in clean:
-            clean["gen_ai.agent.name"] = "Claude Code"
+            # provider.name is the current semconv name (gen_ai.system is deprecated).
+            clean.setdefault("gen_ai.provider.name", "anthropic")
+            # Default to the top-level agent, but let spans (e.g. subagents) that
+            # already set their own agent name keep it so the timeline can group them.
+            clean.setdefault("gen_ai.agent.name", "Claude Code")
 
         start = spec.get("start_time_ns") or now_ns
         end = spec.get("end_time_ns") or now_ns
